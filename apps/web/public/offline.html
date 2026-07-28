@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es-CO">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Sin conexión — LLAVE</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <style>
+      :root {
+        color-scheme: light;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+        text-align: center;
+      }
+
+      main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.75rem;
+        max-width: 24rem;
+      }
+
+      .brand {
+        font-size: 1.5rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #0f172a;
+      }
+
+      .icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 3.5rem;
+        height: 3.5rem;
+        border-radius: 9999px;
+        background: #e2e8f0;
+        color: #64748b;
+        margin-bottom: 0.25rem;
+      }
+
+      h1 {
+        font-size: 1.125rem;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      p {
+        margin: 0;
+        font-size: 0.9375rem;
+        color: #64748b;
+      }
+
+      button {
+        margin-top: 0.5rem;
+        border: none;
+        border-radius: 0.5rem;
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 0.875rem;
+        font-weight: 500;
+        padding: 0.5rem 1.25rem;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #1e293b;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="icon" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path
+            d="M8.5 16.5 3 21m5.5-4.5L14 11m-5.5 5.5L3 21M14 11l3.5-3.5a3 3 0 1 0-4-4L10 7"
+          />
+          <circle cx="14.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <span class="brand">LLAVE</span>
+      <h1>Sin conexión</h1>
+      <p>Revisa tu internet e intenta de nuevo. Lo que ya habías cargado sigue disponible sin conexión.</p>
+      <button type="button" onclick="window.location.reload()">Reintentar</button>
+    </main>
+  </body>
+</html>

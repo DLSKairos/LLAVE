@@ -1,0 +1,456 @@
+// apps/api/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS ───────────────────────────────────────────────
+
+enum UserRole {
+  LANDLORD        // Arrendador individual
+  TENANT          // Arrendatario
+  AGENCY_ADMIN    // Admin de inmobiliaria
+  AGENT           // Agente de inmobiliaria
+  PROPERTY_OWNER  // Propietario con acceso de lectura (V3)
+}
+
+enum PropertyType {
+  APARTMENT
+  HOUSE
+  ROOM
+  OFFICE
+  WAREHOUSE
+  LOCAL
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  RENTED
+  MAINTENANCE
+}
+
+enum ServiceMode {
+  INDEPENDENT    // Cada unidad tiene su propio recibo
+  SHARED_PERSONS // Un recibo dividido por número de personas
+  SINGLE         // Un solo inmueble, un solo recibo
+}
+
+enum ContractStatus {
+  DRAFT
+  SENT
+  SIGNED_BY_TENANT
+  ACTIVE
+  EXPIRING_SOON
+  EXPIRED
+  TERMINATED
+}
+
+enum InventoryItemCondition {
+  GOOD
+  REGULAR
+  PRE_DAMAGED
+}
+
+enum InventoryType {
+  DELIVERY
+  RETURN
+}
+
+enum PaymentMethod {
+  PSE
+  CREDIT_CARD
+  DEBIT_CARD
+  NEQUI
+  BANCOLOMBIA
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum ServiceType {
+  WATER
+  ELECTRICITY
+  GAS
+  INTERNET
+  ADMINISTRATION
+  OTHER
+}
+
+enum MaintenanceUrgency {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum MaintenanceStatus {
+  REPORTED
+  IN_REVIEW
+  IN_PROGRESS
+  SOLVED
+}
+
+enum MaintenanceResponsibility {
+  TENANT
+  LANDLORD
+  UNCLEAR
+}
+
+enum NotificationChannel {
+  PUSH
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// ─── MODELOS ──────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  phone         String?
+  avatarUrl     String?
+  role          UserRole
+  passwordHash  String?
+  isActive      Boolean   @default(true)
+  emailVerified Boolean   @default(false)
+
+  // Relaciones
+  agencyId      String?
+  agency        Agency?   @relation("AgencyMembers", fields: [agencyId], references: [id])
+
+  propertiesAsLandlord  Property[]       @relation("LandlordProperties")
+  contractsAsLandlord   Contract[]       @relation("LandlordContracts")
+  contractsAsTenant     Contract[]       @relation("TenantContracts")
+  payments              Payment[]
+  maintenanceReports    MaintenanceRequest[]
+  reviewsGiven          TenantReview[]   @relation("ReviewsGiven")
+  reviewsReceived       TenantReview[]   @relation("ReviewsReceived")
+  notifications         Notification[]
+  refreshTokens         RefreshToken[]
+  magicLinks            MagicLink[]
+  pushSubscriptions     PushSubscription[]
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model MagicLink {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+model Agency {
+  id          String  @id @default(cuid())
+  name        String
+  nit         String? @unique
+  logoUrl     String?
+  phone       String?
+  address     String?
+  isActive    Boolean @default(true)
+
+  members     User[]      @relation("AgencyMembers")
+  properties  Property[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Property {
+  id          String         @id @default(cuid())
+  name        String
+  address     String
+  city        String
+  type        PropertyType
+  status      PropertyStatus @default(AVAILABLE)
+  photos      String[]
+  description String?
+
+  serviceMode       ServiceMode @default(SINGLE)
+  serviceUnits      Int         @default(1)
+
+  landlordId  String
+  landlord    User       @relation("LandlordProperties", fields: [landlordId], references: [id])
+
+  agencyId    String?
+  agency      Agency?    @relation(fields: [agencyId], references: [id])
+
+  contracts   Contract[]
+  serviceBills ServiceBill[]
+  maintenanceRequests MaintenanceRequest[]
+  timeline    TimelineEvent[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ServiceUnit {
+  id          String   @id @default(cuid())
+  contractId  String
+  contract    Contract @relation(fields: [contractId], references: [id])
+  unitName    String
+  persons     Int      @default(1)
+  createdAt   DateTime @default(now())
+}
+
+model Contract {
+  id               String         @id @default(cuid())
+  status           ContractStatus @default(DRAFT)
+
+  propertyId       String
+  property         Property       @relation(fields: [propertyId], references: [id])
+
+  landlordId       String
+  landlord         User           @relation("LandlordContracts", fields: [landlordId], references: [id])
+
+  tenantId         String
+  tenant           User           @relation("TenantContracts", fields: [tenantId], references: [id])
+
+  canon            Int
+  startDate        DateTime
+  endDate          DateTime
+  depositAmount    Int            @default(0)
+  depositRequired  Boolean        @default(true)
+  specialConditions String?
+
+  // Firma arrendador
+  landlordSignatureSvg  String?
+  landlordSignatureGps  Json?
+  landlordSignedAt      DateTime?
+
+  // Firma arrendatario
+  tenantSignatureSvg    String?
+  tenantSignatureGps    Json?
+  tenantSignedAt        DateTime?
+
+  documentHash     String?
+  pdfUrl           String?
+  contractText     String?
+
+  ipcHistory       IpcRecord[]
+  payments         Payment[]
+  inventory        Inventory[]
+  serviceUnits     ServiceUnit[]
+  reviews          TenantReview[]
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model IpcRecord {
+  id              String   @id @default(cuid())
+  contractId      String
+  contract        Contract @relation(fields: [contractId], references: [id])
+  year            Int
+  percentage      Float
+  previousCanon   Int
+  newCanon        Int
+  appliedAt       DateTime
+  notifiedAt      DateTime?
+  createdAt       DateTime @default(now())
+}
+
+model Inventory {
+  id          String        @id @default(cuid())
+  contractId  String
+  contract    Contract      @relation(fields: [contractId], references: [id])
+  type        InventoryType
+
+  landlordSignatureSvg  String?
+  landlordSignatureGps  Json?
+  landlordSignedAt      DateTime?
+  tenantSignatureSvg    String?
+  tenantSignatureGps    Json?
+  tenantSignedAt        DateTime?
+
+  notes       String?
+  items       InventoryItem[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model InventoryItem {
+  id                String                 @id @default(cuid())
+  inventoryId       String
+  inventory         Inventory              @relation(fields: [inventoryId], references: [id])
+  name              String
+  description       String?
+  condition         InventoryItemCondition
+  photoUrl          String?
+  replacementValue  Int
+  depreciatedValue  Int?
+  depreciationRate  Float?
+  createdAt         DateTime               @default(now())
+}
+
+model Payment {
+  id                  String        @id @default(cuid())
+  contractId          String
+  contract            Contract      @relation(fields: [contractId], references: [id])
+  tenantId            String
+  tenant              User          @relation(fields: [tenantId], references: [id])
+  amount              Int
+  period              String
+  dueDate             DateTime
+  method              PaymentMethod?
+  status              PaymentStatus @default(PENDING)
+  epaycoTransactionId String?
+  receiptUrl          String?
+  receiptNumber       Int
+  paidAt              DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+}
+
+model ServiceBill {
+  id            String      @id @default(cuid())
+  propertyId    String
+  property      Property    @relation(fields: [propertyId], references: [id])
+  serviceType   ServiceType
+  photoUrl      String
+  totalAmount   Int
+  dueDate       DateTime
+  billingPeriod String
+
+  aiCompany     String?
+  aiAmount      Int?
+  aiDueDate     DateTime?
+  aiPeriod      String?
+  aiConfidence  Float?
+
+  splits        ServiceBillSplit[]
+
+  status        String      @default("pending")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model ServiceBillSplit {
+  id            String      @id @default(cuid())
+  serviceBillId String
+  serviceBill   ServiceBill @relation(fields: [serviceBillId], references: [id])
+  tenantId      String
+  unitName      String
+  persons       Int
+  amount        Int
+  notifiedAt    DateTime?
+  createdAt     DateTime    @default(now())
+}
+
+model MaintenanceRequest {
+  id              String                    @id @default(cuid())
+  propertyId      String
+  property        Property                  @relation(fields: [propertyId], references: [id])
+  reportedById    String
+  reportedBy      User                      @relation(fields: [reportedById], references: [id])
+  photos          String[]
+  description     String
+  urgencyReported MaintenanceUrgency
+  status          MaintenanceStatus         @default(REPORTED)
+
+  aiDiagnosis           String?
+  aiUrgencyAdjusted     MaintenanceUrgency?
+  aiUrgencyReason       String?
+  aiPossibleCause       String?
+  aiResponsibility      MaintenanceResponsibility?
+  aiTechnicianType      String?
+  aiSolutions           Json?
+  aiAnalyzedAt          DateTime?
+
+  statusHistory   MaintenanceStatusHistory[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model MaintenanceStatusHistory {
+  id            String             @id @default(cuid())
+  requestId     String
+  request       MaintenanceRequest @relation(fields: [requestId], references: [id])
+  status        MaintenanceStatus
+  updatedById   String
+  note          String?
+  createdAt     DateTime           @default(now())
+}
+
+model TenantReview {
+  id                  String   @id @default(cuid())
+  contractId          String
+  contract            Contract @relation(fields: [contractId], references: [id])
+  landlordId          String
+  landlord            User     @relation("ReviewsGiven", fields: [landlordId], references: [id])
+  tenantId            String
+  tenant              User     @relation("ReviewsReceived", fields: [tenantId], references: [id])
+  paymentScore        Int
+  careScore           Int
+  communicationScore  Int
+  averageScore        Float
+  comment             String?
+  createdAt           DateTime @default(now())
+}
+
+model Notification {
+  id            String              @id @default(cuid())
+  userId        String
+  user          User                @relation(fields: [userId], references: [id])
+  type          String
+  channel       NotificationChannel
+  title         String
+  body          String
+  relatedEntity String?
+  relatedId     String?
+  status        NotificationStatus  @default(PENDING)
+  sentAt        DateTime?
+  readAt        DateTime?
+  createdAt     DateTime            @default(now())
+}
+
+model TimelineEvent {
+  id          String   @id @default(cuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id])
+  type        String
+  title       String
+  description String?
+  metadata    Json?
+  occurredAt  DateTime
+  createdAt   DateTime @default(now())
+}
